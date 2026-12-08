@@ -88,11 +88,11 @@ export function useAddPost() {
     },
 
     // ② onError：请求失败 → 用快照回滚
-    // onError: (_error, _variables, context) => {
-    //   if (context?.previousPosts) {
-    //     queryClient.setQueryData(postKeys.list(), context.previousPosts)
-    //   }
-    // },
+    onError: (_error, _variables, context) => {
+      if (context?.previousPosts) {
+        queryClient.setQueryData(postKeys.list(), context.previousPosts)
+      }
+    },
 
     // ③ onSuccess：请求成功 → 用服务端返回的真实数据替换掉临时数据
     onSuccess: (savedPost, _variables, context) => {
