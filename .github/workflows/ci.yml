@@ -1,0 +1,77 @@
+# ============================================================
+# .github/workflows/ci.yml —— GitHub Actions 持续集成（CI）配置
+#
+# 作用：每次你 push 代码或开 PR，GitHub 会在它的云服务器上
+#       自动执行：安装依赖 → lint → 类型检查 → 单元测试 → 构建
+#       任何一步失败，PR 页面就会显示红叉 ❌，全部通过显示绿勾 ✅
+# ============================================================
+
+# 工作流的名字，会显示在 GitHub 的 Actions 标签页和 PR 检查列表里
+name: CI
+
+# ---------- 什么时候触发 ----------
+on:
+  # 有人往 main 分支 push（包括 PR 合并进 main）时跑一次
+  push:
+    branches: [main]
+  # 有人开 PR（或往 PR 的分支继续 push）时跑一次，目标分支是 main
+  pull_request:
+    branches: [main]
+  # 允许在 GitHub 网页上手动点按钮触发（Actions → CI → Run workflow）
+  workflow_dispatch:
+
+# 同一个分支/PR 有新的 push 时，自动取消还在跑的旧任务，省时间
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# 最小权限原则：这个工作流只需要读代码
+permissions:
+  contents: read
+
+# ---------- 具体要做的事 ----------
+jobs:
+  # job 的 id，可以随便起名
+  test:
+    # 显示名字
+    name: Lint / Typecheck / Test / Build
+    # 在 GitHub 提供的 Ubuntu 虚拟机上运行（每次都是全新的干净机器）
+    runs-on: ubuntu-latest
+    # 超时保护：卡住超过 10 分钟就直接失败
+    timeout-minutes: 10
+
+    # steps 按顺序执行，前一步失败，后面的就不跑了
+    steps:
+      # 1. 把仓库代码拉到虚拟机上（不写这步，机器上是空的）
+      - name: 拉取代码
+        uses: actions/checkout@v7
+
+      # 2. 安装 Node.js，并缓存 npm 下载的包（第二次运行会快很多）
+      - name: 安装 Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      # 3. 安装依赖
+      #    用 npm ci 而不是 npm install：
+      #    - 严格按 package-lock.json 安装，保证和你本地版本一模一样
+      #    - lock 文件和 package.json 对不上会直接报错，而不是偷偷改 lock 文件
+      - name: 安装依赖
+        run: npm ci
+
+      # 4. 代码风格 / 常见错误检查（oxlint）
+      - name: Lint
+        run: npm run lint
+
+      # 5. TypeScript 类型检查
+      - name: 类型检查
+        run: npm run typecheck
+
+      # 6. 单元测试（vitest run：跑一遍就退出；有测试失败时退出码非 0，CI 就会变红）
+      - name: 单元测试
+        run: npm test
+
+      # 7. 生产构建：确认代码能打包成功
+      - name: 构建
+        run: npm run build
